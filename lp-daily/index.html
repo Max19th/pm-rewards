@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LP Daily</title>
+<meta name="claude:search" content="Daily leaderboard of Polymarket liquidity providers. Shows each wallet's LP reward and USD trading volume for one UTC day, with day picker, sorting and wallet search. Clean table under a sky blue header. Also: LP rewards board, maker rewards ranking.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e8f1fa);--dim:light-dark(#55667a,#9db0c5);--line:light-dark(#e3e9ef,#1e3048);--band:light-dark(#4fb3e8,#12405e);--field:light-dark(#fff,#0b1726);--hot:#ff7a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,.big{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+.wrap{max-width:1040px;margin:auto;padding-inline:max(16px,3vw)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--band);padding-block:28px 24px}
+header .top{display:flex;justify-content:space-between;align-items:center;gap:16px}
+h1{font-size:clamp(32px,5vw,44px)}
+.figs{display:flex;flex-wrap:wrap;gap:16px 44px;margin-top:22px}
+.big{font-size:clamp(24px,4vw,32px);font-variant-numeric:tabular-nums}
+.figs span{font-size:14px}
+#days{display:flex;gap:8px;overflow-x:auto;margin-top:22px;padding:3px}
+#days button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--ink);background:none}
+#days button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<header><div class="wrap">
+  <div class="top"><h1>LP Daily</h1></div>
+  <div class="figs">
+    <div><div class="big" id="fTotal">–</div><span>rewards paid</span></div>
+    <div><div class="big" id="fVol">–</div><span id="lVol">volume</span></div>
+    <div><div class="big" id="fCount">–</div><span>wallets paid</span></div>
+  </div>
+  <div id="days" aria-label="Day (UTC)"></div>
+</div></header>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-block:18px 6px}
+#q{flex:1 1 260px;min-height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:22px;background:var(--field);font-size:16px}
+#status{font-size:14px;color:var(--dim);flex:1 1 260px;margin:0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-size:14px;font-weight:500;color:var(--dim);text-align:right;padding:0;border-bottom:1.5px solid var(--line)}
+th button{border:0;background:none;min-height:44px;padding:0 0 0 8px;color:inherit;font-weight:500}
+th[aria-sort] button{color:var(--ink);font-weight:600}
+th button::after{content:" ↕";opacity:.5}
+th[aria-sort] button::after{content:" ↓";opacity:1}
+th[aria-sort=ascending] button::after{content:" ↑"}
+th:nth-child(2){text-align:left}
+td{padding:11px 0 11px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+td:first-child,th:first-child{width:44px;text-align:left;padding-left:0;color:var(--dim)}
+td:nth-child(2){text-align:left;padding-right:12px}
+td a{color:inherit;font-weight:500;text-decoration:none;overflow-wrap:anywhere}
+td a:hover{text-decoration:underline}
+td small{display:block;font-size:13px;color:var(--dim)}
+td b{font-weight:600}
+.track{display:block;height:4px;margin-top:6px;border-radius:2px;background:var(--line)}
+.track i{display:block;height:4px;border-radius:2px;background:var(--hot)}
+footer{font-size:14px;color:var(--dim);padding-block:20px 40px}
+footer p{margin:0 0 8px;max-width:70ch}
+footer a{color:inherit}
+@media(max-width:600px){table{font-size:14px}.per{display:none}td:first-child,th:first-child{width:30px}}
+</style>
+<main class="wrap">
+  <div class="bar"><input id="q" type="search" placeholder="Search name or paste a wallet" aria-label="Search name or paste a wallet" autocomplete="off"><p id="status" role="status">Loading…</p></div>
+  <table>
+    <thead><tr><th title="Rank by reward">#</th><th>Trader</th><th data-k="reward"><button>Reward</button></th><th data-k="vol"><button>Volume</button></th><th data-k="per" class="per"><button>Reward per $1k</button></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+<footer class="wrap">
+  <p id="checks"></p>
+  <p>Reward is the Polymarket LP payout for that UTC day, sponsored rewards included, maker rebates not. It lands at 00:00 UTC the next day. Volume is USD, buys plus sells, for the same UTC day<span id="local"></span>.</p>
+  <p>Rewards and volume: <a href="https://docs.polymarket.com/api-reference/wallet/get-a-users-trading-volume.md">Polymarket Data API</a>. Wallet list: <a href="https://polyrewards.fun">PolyRewards</a>. Volume cross-check: <a href="https://www.betmoar.fun/poly/leaderboard?period=1d&amp;metric=volume">Betmoar</a>. The # is always the rank by reward. A wallet earning its first ever reward can be missing for a few hours; paste its address to see it now.</p>
+</footer>
+
+<script>
+{
+// Real figures captured 27 Dec 2026, about 02:30 UTC. Shown only when the data folder is missing.
+const SNAP_DAY = '2026-12-26', SNAP_TOTAL = 71810.70, SNAP_PAID = 336;
+const SNAP = String.raw`0x9efda3d6354152901fc4706c3b1a9ce50b45ad00|Tetonizer|5885.82|632650.72|38058
+0x4462e46cf0d31466693058893f4913e2411fbfdf|needleladder|3688.16|138237.17|3688
+0x821dab0565ebf5b327f51db06223fdcfe01acf16|Flaznorp|3624.18|4768657.12|42697
+0x2c335066fe58fe9237c3d3dc7b275c2a034a0563|0x2c335066FE58fe9237c3d3Dc7b|2643.31|5821448.10|663
+0x0084eab717f58902c1c95819ae2bf0847c932ecf|HHR-TEST1|2604.91|64336.76|1405
+0x496121ba250d47b62c2d84b3414a99aeeacade13|Anon455|2292.28|1325100.29|2375
+0x21ffd2b7a212a6f277ed3eca1a9f8efcbca90d71|Haradwaith|1968.41|140717.86|4630
+0xf7aa193b1d7c880db7f8e2bde9177c4559a8ddd6|IngressDefender|1663.70|68168.14|263
+0xbbca3e86a17c383ac291890d56359e75eaa2c369|zhaocaimao8888|1247.52|59658.11|1292
+0xe102b1da4367d827b48c47ea91fadf6997ff71df|hfv|1222.14|31676.13|413
+0x996ac56c9e72b6ca38a30ae9f6e85152d9afe3cc|BunCaCham|1187.68|134571.51|178
+0x9f2a10f2967c9d63ed36f0880eea5fd7189d3706|98132wxc|1160.23|64118.20|1263
+0xfe41328c99802a1103d74514f71a16b0eee19f23|Digital-Boy|1141.82|36907.08|425
+0x1524177ecf66c7102c78d02df860fe8b9f2a61e1|haiyoushui|1123.67|1373618.95|7041
+0x9495d622ab74a601ad1668d3dd4f7a2e68c3468f|0x9495d622aB74a6O1AD1668D3DD|1118.70|44427.68|1086
+0x2005d16a84ceefa912d4e380cd32e7ff827875ea|RN1|1019.96|996201.95|6213
+0xffd058182d5d898c55349fad86ea71e72550cd07|WGainfulInsight|986.63|39546.01|1161
+0xad5353afe30c2da57709e2704ef3ccdcf67eef24|xtxpleasecallme|900.41|62277.86|2671
+0xdf0e455ca4896232ba935a8176e5e8cfbb38c02b|SPLPB|821.91|24995.09|293
+0xb25be773956589c472f10f8e588434cc5e9ca166|lidongyao|811.33|3501.25|303
+0xfea31bc088000ff909be1dfd8d0e3f2c7ef2d227|ndb1|805.08|181974.56|236
+0x0bef2bc112bbd18387c2b682da23ce158f0d3b06|0xwordjnn|772.12|21227.99|36
+0xcd8ecff94d6b843a0421bd3a0682250485e21b86|ppp0325|747.19|12.34|17
+0x8998260fc9ed9fb76169c291493b77d3cfe62707|D222222222|745.83|17553.78|599
+0x52ebca459280966f4a56240a05e38df8527067ac|AMAM13|720.14|15073.78|478
+0xc50c05d454f0681ea57b254df8ad97bc210f3017|nibblemaxxing|706.45|11923.31|161
+0xfe4689892521a3b7cdbb25d45c69512936646133|maomao228|692.05|23831.88|1195
+0x0d6a1ada6d7ff785ab4b7263d9ce8e2baa85aa98|keeptheblueflagflyinghigh|683.95|2036344.30|3347
+0x55b4af6a1cff148a307cad8ad098206a028e80ea|StarryPath|659.25|165.29|4
+0x0346afae2603313d2bbee96b628536c8cbe352a5|GoalLineGhost|630.30|831064.63|7101
+0xdd236fdb3e060f5889d422e3b3f9470a0078af75|ImJustSmarter|580.46|9518.83|308
+0x958bdb8aa30b8e5bd1fe4ee071f309c84e97f826|Multicoloured-Serf|535.30|785628.37|807
+0x30fb41b5a08fff5d3dd983f6323e3343931a7db4|tradetosurvive1|512.28|8013.72|18
+0xf81494c1ef3e4bb7518b36ac80491f0c8a745f09|BeeYou|497.93|27660.96|140
+0x98f2df031d8d65e3f60a25aece214a114d1ea252|0xvvna|456.02|10669.31|65
+0x4c9affa3a4f5ba6b9ab3dd272c20e47ea47e0cd4|pppnn|450.94|48397.73|3519
+0xac4a1fabdac2438d6afa2a9e8e83845310a0bf1e|HerrieDavis|415.25|38169.43|335
+0x1fe7a630e8e40b916b17e5ad20906c9650fcb685|smarterstrat-junior|410.22|16266.73|944
+0x58b3380f71bd6c706dd398a5e60bde55fa3a653c|timetowander|367.47|37343.96|115
+0x1cfc260bfa2b5ae89377863180ca3b4f5c862111|lissartter|367.42|13004.64|481
+0xdbc5a029c30c6285931fad909848a0bb80ac9c30|hfncj|326.67|0.00|0
+0x9b11866433281ade9f2811dbde8acdefc45f5375|Unknown|322.90|622075.15|1711
+0x3a797bf43ee2f8896086d7806e3b09a999a471cf|skydodo|309.66|5130.10|4
+0xe550368332fe401df6756659a3a0e8ad37466f6e|smarterstrat|293.60|4386.61|334
+0x712fec34c9aceffb20e861fdd5da266ad968620e|Bridgepoint|289.14|0.00|0
+0x75df199836b446c15debfc74835ad680da61a2b5|oferfriedman|285.94|5371.92|598
+0x4d587ec737567f776f55e14411ab2a4fb09e8679|Alicie|282.13|22279.60|49
+0xf0578c221843ccc43761d15a6e04ac3f3112ab54|billygod|275.08|5382.15|38
+0xb92449f0f035e2e9de00f1f9a8f19e0158af0803|gavinfunda|270.85|8752.56|502
+0xf1f2b3c6c5bea42a6664fe3a8395addc1ab28c8d|HFT-P|268.28|1098877.14|48974
+0xe57fa0a11453b2221937e7496ed87710ad9db61a|als255|261.46|1810.51|5
+0x24238065faf14e614a48c6d5dbdca74d41a0891a|fastnutz|261.02|14.30|1
+0x2661716e25a1cd2c4d0714d7205993b5bf5af2b3|blickblock|256.18|575.81|75
+0x721a29613c653d9430532402784c8b25ad5d9295|Laribobibo|252.30|5336.95|279
+0x279c5de35108afc30b99f09e595555b428e92b82|0x279C5de35108AFC30b99f09e59|248.27|176403.11|16843
+0x5c035da7d3df55a0458706830c542eda097a31bb|Novelty8|247.70|85816.44|9
+0x7c1ee865a785de4c00ee90ed86a38489fb8bbab3|CandleHammerDrums|244.05|140118.85|989
+0xbfeaefc348aefa3c69763db2b0c86c2e1f722a2d|feeder-of-markets|243.68|0.00|0
+0xb37da9ca8a5b4374defc8fb88f0ffa28e91f4efc|bonkersoriole6907|241.22|4950.00|220
+0x74957ea27ac4fbdee46d861fdae357859ff67fcf|LornaPredicts|235.84|11094.46|1370
+0x4959175440b8f38229b32f2f036057f6893ea6f5|Majas|229.71|14375.50|423
+0xd218e474776403a330142299f7796e8ba32eb5c9|cigarettes|223.31|139904.31|3272
+0x62090f59cb5980cd22efcf910128aa77c54c6767|sportsw1zard|217.27|8204.91|77
+0xc8ab97a9089a9ff7e6ef0688e6e591a066946418|ArmageddonRewardsBilly|214.59|33253.08|235
+0xf524bfb554fc488324dafe01ce36178156c38178|predictdogepepewif|214.08|8333.83|93
+0xf0318c32136c2db7fec88b84869aee6a1106c80c|BreakTheBank|211.08|1399087.46|749
+0x38977425d241268d09c54b0fde48f532008ed0be|perkypike0237|206.65|2577.87|55
+0x403f2471f8aaa1e8a224f1338b073bfa3fdb94f1|PippiTrader|199.73|13724.58|232
+0xf5198df69e13937a40d1c76d6f72d9aa067d906b|sbimbg|198.24|50018.50|308
+0xa3e22cd32aa9238ef7dbcfb4761e33b9eaa1fdf8|pootytherewardfarmer|193.69|3107.44|211
+0x344af4baf46999d645d7594eb9033b96d894fb5e|vpssd|193.36|9984.45|227
+0x99c4fb1f78881601075bc25b13c9af76bc5918e7|definitelyNotBot|189.94|124249.75|5417
+0x350bd0431fdf0df5474a910b1627bc08b23bdf3b|thirdt1me|188.49|125618.89|1469
+0x4861333e81d6a0834a241962c83808bd07c89acf|WildManul|187.12|12490.25|87
+0xa58d4f278d7953cd38eeb929f7e242bfc7c0b9b8|AiBird|185.20|8735.20|135
+0x76ea1c97ed7f2d07e702e7dfe748c9e90c6691f9|quirkyfinch9413|184.84|4333.42|181
+0xa86f687d7eed8760decdbf3dd6d7ed59c1e8022c|HE110W0R1D|180.65|8255.33|523
+0x208cdcf536aac4c8487ed5959d6c324883021654|ComeBackLetsGo|180.20|9786.60|90
+0x7ae4b06fca9162214525cf4c592b21dc6153fc82|LosingMoneyGuy|179.23|1798.91|70
+0xc1b5f266564e6d4907cf84bdf5a8f91621ef5d85|kaxel78|178.19|15216.88|12
+0x277989790d4a8c782d7a4992e13c2dcaa031239a|balabalababalabala|176.24|33348.87|281
+0x49f206f4fb2210a28af4795e4e0b6532cf0bd7b4|0x49F206|174.35|4388.34|73
+0x4ddc9fa3055fc42411d95f4fb03267102c64c06f|heyranos|173.87|8785.67|57
+0x321e2890cc90f475b25011c76a296f2b6bf99292|sdfsdfsdfsdf2|171.61|7566.40|378
+0xebe3291881167f0282b0868717c9d0463fbe10d8|0xEbe3291881167f0282B0868717|168.66|1622.21|238
+0x9c82c60829df081d593055ee5fa288870c051f13|Vetch|166.29|264.96|1
+0x9c2d261969319d0afb4ca45973fe558a0c601b16|leadernew|163.75|6325.77|414
+0x2dfefcfc64c4ee92533e0520459fec0bc161797d|Hysoka|163.74|9406.93|126
+0x29eda18df836ad93a8c285f97873bbe26118a8da|29EDa18df836aD93a8c285F97873|162.72|5351.71|727
+0xe123c76f6bb0a94a68f5da21ed9bacf172f22fc1|SulkingCrypto|159.37|7541.67|50
+0x3f852040fa2153de49f30e20c24cad2fe01d5a4f|Machiavelli-|154.53|91314.54|518
+0x96489abcb9f583d6835c8ef95ffc923d05a86825|anoin123|152.06|113129.76|238
+0x1d01e30e1dbd90f97c019f8a48fdbd8bcb642696|Anon|151.17|14609.69|2192
+0x0f78a0ebf1703a159e266a0bd7bc757e7bd5a1b1|smushyeel0231|148.14|0.00|0
+0x66e7ce01c6831b8a2503d09edd6167152ee68bcd|0x66E7ce01C6831B8A2503D09eDD|148.07|40493.17|2044
+0xda0087a55847e7c61724f73e0fc4cffa56ab61b4|FelicityBright|146.35|11585.05|149
+0x3922ab8c30bf62b916ab81dfddfd18a347d43aa4|Bearnaise|145.21|9747.21|974
+0x84bbac69eb8b6bdbaa3c9a63c0142d47737f1477|gfdgfvfvssdd|144.22|7693.62|145
+0xb6785667e9be018b5ad0fbbb27e3aab22624299e|boempie|138.39|2265.52|90
+0x17b8dd10eb8657c495fe04a469c956fcc301d5d1|TheWindKnowsmyName|132.56|36207.78|985`;
+
+// ---- helpers ----
+const $ = id => document.getElementById(id);
+const API = 'https://data-api.polymarket.com/v2/', DAY = 86400, ADDR = /^0x[0-9a-f]{40}$/;
+const iso = s => new Date(s * 1000).toISOString().slice(0, 10);
+const sec = d => Date.parse(d + 'T00:00:00Z') / 1000;
+const usd = (n, c = 2) => '$' + n.toLocaleString('en-US', {minimumFractionDigits: c, maximumFractionDigits: c});
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const short = w => w.slice(0, 6) + '…' + w.slice(-4);
+const label = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', {timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric'});
+const getJSON = async url => { const r = await fetch(url, {signal: AbortSignal.timeout(20000), cache: 'no-cache'}); if (!r.ok) throw new Error(r.status); return r.json(); };
+
+// The daily job saves data to the repo. Reading it from there shows new days without rebuilding the site.
+const DATA = location.hostname.endsWith('.github.io') ? ['https://raw.githubusercontent.com/Max19th/pm-rewards/main/lp-daily/data/', 'data/'] : ['data/'];
+async function getData(file) { let err; for (const base of DATA) try { return await getJSON(base + file); } catch (e) { err = e; } throw err; }
+
+// ---- state ----
+let index = null, data = null, day = '', sort = 'reward', dir = -1, extra = null, preview = false, ask = 0;
+const toRows = list => list.map(([w, name, reward, vol, trades, same], i) => ({n: i + 1, w, name, reward, vol, trades, same, per: vol >= 1000 ? reward / vol * 1000 : null}));
+const nice = x => !x.name || x.name === 'Unknown' || /^(0x)?[0-9a-fO]{20,}/i.test(x.name) ? short(x.w) : x.name;
+
+// Highest or lowest first. Rows without a value always go last, whichever way it is sorted.
+function order(a, b) {
+  const x = a[sort], y = b[sort];
+  if (x == null || y == null) return (x == null) - (y == null) || a.n - b.n;
+  return (x - y) * dir || a.n - b.n;
+}
+
+function draw() {
+  $('days').innerHTML = (index?.days || []).slice(0, 30).map(d => `<button data-d="${esc(d)}" aria-pressed="${d === day}">${label(d)}</button>`).join('');
+  document.querySelectorAll('th[data-k]').forEach(t => t.dataset.k === sort ? t.setAttribute('aria-sort', dir < 0 ? 'descending' : 'ascending') : t.removeAttribute('aria-sort'));
+  if (!data) return;
+  const max = Math.max(...data.rows.map(x => x.reward), 1), term = $('q').value.trim().toLowerCase();
+  let list = data.rows.filter(x => !term || x.w.includes(term) || String(x.name).toLowerCase().includes(term)).sort(order);
+  if (!list.length && extra && extra.w === term && extra.day === day) list = [extra];
+  $('rows').innerHTML = list.map(x => `<tr><td>${x.n}</td><td><a href="https://polymarket.com/profile/${esc(x.w)}" target="_blank" rel="noopener">${esc(nice(x))}</a><small>${esc(short(x.w))}</small></td>
+    <td><b>${usd(x.reward)}</b><span class="track"><i style="width:${Math.min(100, x.reward / max * 100).toFixed(1)}%"></i></span></td>
+    <td>${x.vol == null ? '<small>could not load</small>' : `${usd(x.vol, 0)}<small>${x.trades.toLocaleString('en-US')} trades${x.same ? ', Betmoar ✓' : ''}</small>`}</td>
+    <td class="per">${x.per == null ? '–' : usd(x.per)}</td></tr>`).join('') || `<tr><td></td><td colspan="4">No wallet matches in the top ${data.rows.length}.</td></tr>`;
+  $('fTotal').textContent = usd(data.total, 0);
+  $('fVol').textContent = usd(data.rows.reduce((s, x) => s + (x.vol || 0), 0), 0);
+  $('lVol').textContent = `volume, top ${data.rows.length.toLocaleString('en-US')}`;
+  $('fCount').textContent = data.paid.toLocaleString('en-US');
+  $('checks').textContent = data.match ? `${data.match[0].toLocaleString('en-US')} of ${data.match[1].toLocaleString('en-US')} rewards match PolyRewards for this day.` : '';
+}
+const say = () => { $('status').textContent = preview ? `Preview: saved top 100 for ${label(SNAP_DAY)}. Not live.` : `Updated ${new Date(index.updated).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})}, refreshes daily`; };
+
+async function open(d) {
+  const mine = ++ask;
+  const j = await getData(`${d}.json`);
+  if (mine !== ask) return;
+  day = d; data = {...j, rows: toRows(j.rows)}; draw(); say();
+}
+function usePreview() {
+  preview = true; index = {days: [SNAP_DAY]}; day = SNAP_DAY;
+  data = {total: SNAP_TOTAL, paid: SNAP_PAID, rows: toRows(SNAP.split('\n').map(l => { const [w, n, r, v, t] = l.split('|'); return [w, n, +r, +v, +t, 0]; }))};
+  draw(); say();
+}
+// Runs at open, every 10 minutes and when the tab is looked at again, so an open page moves to the new day by itself.
+async function sync() {
+  if (preview) return;
+  try {
+    const next = await getData('index.json');
+    if (index && next.updated === index.updated) return;
+    const newest = !index || day === index.days[0];
+    index = next;
+    await open(newest || !index.days.includes(day) ? index.days[0] : day);
+  } catch { if (!index) usePreview(); else if (!data) $('status').textContent = 'Could not load this day. Reload to try again.'; }
+}
+
+// ---- events ----
+$('days').onclick = e => { const d = e.target.dataset.d; if (d && d !== day) open(d).catch(() => { $('status').textContent = `Could not load ${label(d)}.`; }); };
+document.querySelector('thead').onclick = e => {
+  const k = e.target.closest('th[data-k]')?.dataset.k; if (!k) return;
+  dir = k === sort ? -dir : -1; sort = k; draw();
+};
+$('q').oninput = async () => {
+  draw();
+  const w = $('q').value.trim().toLowerCase(), d = day;
+  if (preview || !ADDR.test(w) || data.rows.some(x => x.w === w)) return;
+  $('status').textContent = 'Looking up wallet';
+  try {
+    const [a, v] = await Promise.all([getJSON(`${API}activity?user=${w}&type=REWARD&start=${sec(d) + DAY}&end=${sec(d) + 2 * DAY - 1}&limit=500`), getJSON(`${API}user-volume?user=${w}&start=${sec(d)}&end=${sec(d)}`)]);
+    const own = a.data.filter(t => t.proxy_wallet.toLowerCase() === w);
+    extra = {...toRows([[w, own[0]?.name || '', own.reduce((s, t) => s + t.usdc_size, 0), v.data.volume_usdc, v.data.trade_count, 0]])[0], n: '–', day: d};
+    draw(); say();
+  } catch { $('status').textContent = 'Could not look up that wallet.'; }
+};
+const hm = s => new Date(s * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}), mid = sec(iso(Date.now() / 1000));
+if (new Date().getTimezoneOffset()) $('local').textContent = ` (${hm(mid)} to ${hm(mid)} your time)`;
+setInterval(sync, 6e5);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+sync();
+}
+</script>
+</body>
+</html>
